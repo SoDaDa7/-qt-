@@ -51,6 +51,7 @@
         "xmake f -c",
         "xmake ",
         "xmake f -c",
-        "xmake "
+        "xmake ",
+        "xmake run qt-opencv-vtk-demo"
     }
 }
