@@ -1,11 +1,4 @@
 {
-    files = {
-        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/CvQtUtils.cpp.o",
-        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/ImageProcessor.cpp.o",
-        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/MainWindow.cpp.o",
-        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/VtkHeightMapWidget.cpp.o",
-        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/main.cpp.o"
-    },
     values = {
         "/usr/bin/g++",
         {
@@ -14,6 +7,7 @@
             "-Wl,-rpath=/usr/lib/x86_64-linux-gnu",
             "-s",
             "-lX11",
+            "-lGL",
             "-lQt6OpenGLWidgets",
             "-lQt6OpenGL",
             "-lQt6Widgets",
@@ -93,5 +87,12 @@
             "/usr/lib/x86_64-linux-gnu/libvtkIOImage-9.1.so",
             "/usr/lib/x86_64-linux-gnu/libvtkGUISupportQt-9.1.so.1"
         }
+    },
+    files = {
+        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/CvQtUtils.cpp.o",
+        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/ImageProcessor.cpp.o",
+        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/MainWindow.cpp.o",
+        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/VtkHeightMapWidget.cpp.o",
+        "build/.objs/qt-opencv-vtk-demo/linux/x86_64/release/src/main.cpp.o"
     }
 }

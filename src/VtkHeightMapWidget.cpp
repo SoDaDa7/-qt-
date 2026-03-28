@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <GL/gl.h>
 #include <X11/Xlib.h>
 
 #include <opencv2/imgproc.hpp>
@@ -34,6 +35,7 @@ VTK_MODULE_INIT(vtkInteractionStyle)
 #include <vtkPolyDataMapper.h>
 #include <vtkPolyDataNormals.h>
 #include <vtkProperty.h>
+#include <vtkOpenGLRenderWindow.h>
 #include <vtkRenderWindow.h>
 #include <vtkRenderWindowInteractor.h>
 #include <vtkRenderer.h>
@@ -230,6 +232,60 @@ void logActorAndCameraState(vtkActor *actor, vtkRenderer *renderer, const char *
              << "camera position =" << position[0] << position[1] << position[2]
              << ", focal point =" << focalPoint[0] << focalPoint[1] << focalPoint[2]
              << ", clipping range =" << clippingRange[0] << clippingRange[1];
+}
+
+// 在每次渲染前后记录 OpenGL 上下文状态与错误码，用于确认 Qt/VTK 之间的 current context 是否正确切换。
+void logOpenGLState(vtkRenderWindow *renderWindow, const char *stage)
+{
+    if (renderWindow == nullptr) {
+        qDebug() << stage << "renderWindow is null";
+        return;
+    }
+
+    auto *openGLWindow = vtkOpenGLRenderWindow::SafeDownCast(renderWindow);
+    if (openGLWindow == nullptr) {
+        qDebug() << stage << "renderWindow is not vtkOpenGLRenderWindow";
+        return;
+    }
+
+    const bool isCurrentBeforeMakeCurrent = openGLWindow->IsCurrent();
+    qDebug() << stage << "IsCurrent before MakeCurrent =" << isCurrentBeforeMakeCurrent;
+
+    // 先清掉历史 GL 错误，避免把上一帧或第三方上下文遗留的错误误判成当前渲染问题。
+    while (glGetError() != GL_NO_ERROR) {
+    }
+
+    openGLWindow->MakeCurrent();
+
+    const bool isCurrentAfterMakeCurrent = openGLWindow->IsCurrent();
+    qDebug() << stage << "IsCurrent after MakeCurrent =" << isCurrentAfterMakeCurrent;
+
+    const GLenum makeCurrentError = glGetError();
+    qDebug() << stage << "glGetError after MakeCurrent = 0x" << Qt::hex << static_cast<quint32>(makeCurrentError) << Qt::dec;
+}
+
+// 在 Render 结束后再次检查错误，并按需显式提交缓冲区，尽量规避上下文切换后首帧未显示的问题。
+void finishRenderWithDiagnostics(vtkRenderWindow *renderWindow, const char *stage)
+{
+    if (renderWindow == nullptr) {
+        qDebug() << stage << "renderWindow is null";
+        return;
+    }
+
+    auto *openGLWindow = vtkOpenGLRenderWindow::SafeDownCast(renderWindow);
+    if (openGLWindow == nullptr) {
+        qDebug() << stage << "renderWindow is not vtkOpenGLRenderWindow";
+        return;
+    }
+
+    const GLenum renderError = glGetError();
+    qDebug() << stage << "glGetError after Render = 0x" << Qt::hex << static_cast<quint32>(renderError) << Qt::dec;
+
+    // 显式执行一帧提交，确保底层窗口在需要时完成交换或 flush。
+    openGLWindow->Frame();
+
+    const GLenum frameError = glGetError();
+    qDebug() << stage << "glGetError after Frame = 0x" << Qt::hex << static_cast<quint32>(frameError) << Qt::dec;
 }
 } // namespace
 
@@ -455,7 +511,9 @@ void VtkHeightMapWidget::openVtkWindow()
         logRenderWindowState(session.renderWindow, "After Initialize");
         session.interactor->Initialize();
         qDebug() << "VTK interactor initialized";
+        logOpenGLState(session.renderWindow, "Before Initial Render");
         session.renderWindow->Render();
+        finishRenderWithDiagnostics(session.renderWindow, "After Initial Render");
         qDebug() << "VTK render window rendered once after interactor initialization";
         logRenderWindowState(session.renderWindow, "After Initial Render");
 
@@ -479,7 +537,9 @@ void VtkHeightMapWidget::openVtkWindow()
 
             // 先处理交互事件，再显式触发一次渲染，避免窗口只处理输入但没有刷新内容。
             m_impl->vtkSession->interactor->ProcessEvents();
+            logOpenGLState(m_impl->vtkSession->renderWindow, "Before Timer Render");
             m_impl->vtkSession->renderWindow->Render();
+            finishRenderWithDiagnostics(m_impl->vtkSession->renderWindow, "After Timer Render");
         });
         session.eventTimer->start();
         qDebug() << "VTK event timer started";

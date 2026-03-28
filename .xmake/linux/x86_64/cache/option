@@ -1,40 +1,40 @@
 {
-    vtk_include = {
-        showmenu = true,
-        description = "VTK include directory",
-        default = "/usr/include/vtk-9.1",
-        __sourceinfo_showmenu = { },
-        __sourceinfo_description = {
-            ["VTK include directory"] = {
-                file = "./xmake.lua",
-                line = 35
-            }
-        },
-        __sourceinfo_default = {
-            ["/usr/include/vtk-9.1"] = {
-                file = "./xmake.lua",
-                line = 33
-            }
-        },
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo"
-    },
     vtk_lib = {
-        showmenu = true,
-        description = "VTK library directory",
-        default = "/usr/lib/x86_64-linux-gnu",
+        __sourceinfo_default = {
+            ["/usr/lib/x86_64-linux-gnu"] = {
+                line = 39,
+                file = "./xmake.lua"
+            }
+        },
         __sourceinfo_showmenu = { },
         __sourceinfo_description = {
             ["VTK library directory"] = {
-                file = "./xmake.lua",
-                line = 41
+                line = 41,
+                file = "./xmake.lua"
             }
         },
+        default = "/usr/lib/x86_64-linux-gnu",
+        description = "VTK library directory",
+        showmenu = true,
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo"
+    },
+    vtk_include = {
         __sourceinfo_default = {
-            ["/usr/lib/x86_64-linux-gnu"] = {
-                file = "./xmake.lua",
-                line = 39
+            ["/usr/include/vtk-9.1"] = {
+                line = 33,
+                file = "./xmake.lua"
             }
         },
+        __sourceinfo_showmenu = { },
+        __sourceinfo_description = {
+            ["VTK include directory"] = {
+                line = 35,
+                file = "./xmake.lua"
+            }
+        },
+        default = "/usr/include/vtk-9.1",
+        description = "VTK include directory",
+        showmenu = true,
         __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo"
     }
 }
