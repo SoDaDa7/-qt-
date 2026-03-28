@@ -30,6 +30,9 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    // 关闭并清理当前独立 VTK 窗口及其相关资源。
+    void cleanupVtkWindow();
+
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 };

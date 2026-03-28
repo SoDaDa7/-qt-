@@ -1,40 +1,40 @@
 {
     vtk_lib = {
-        default = "/usr/lib/x86_64-linux-gnu",
         description = "VTK library directory",
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
         __sourceinfo_default = {
             ["/usr/lib/x86_64-linux-gnu"] = {
-                line = 38,
-                file = "./xmake.lua"
+                file = "./xmake.lua",
+                line = 38
             }
         },
-        showmenu = true,
         __sourceinfo_description = {
             ["VTK library directory"] = {
-                line = 40,
-                file = "./xmake.lua"
+                file = "./xmake.lua",
+                line = 40
             }
         },
-        __sourceinfo_showmenu = { }
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
+        __sourceinfo_showmenu = { },
+        default = "/usr/lib/x86_64-linux-gnu",
+        showmenu = true
     },
     vtk_include = {
-        default = "/usr/include/vtk-9.1",
         description = "VTK include directory",
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
         __sourceinfo_default = {
             ["/usr/include/vtk-9.1"] = {
-                line = 32,
-                file = "./xmake.lua"
+                file = "./xmake.lua",
+                line = 32
             }
         },
-        showmenu = true,
         __sourceinfo_description = {
             ["VTK include directory"] = {
-                line = 34,
-                file = "./xmake.lua"
+                file = "./xmake.lua",
+                line = 34
             }
         },
-        __sourceinfo_showmenu = { }
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
+        __sourceinfo_showmenu = { },
+        default = "/usr/include/vtk-9.1",
+        showmenu = true
     }
 }

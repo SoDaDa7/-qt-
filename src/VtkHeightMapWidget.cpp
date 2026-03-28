@@ -2,6 +2,7 @@
 
 #include <QLabel>
 #include <QPixmap>
+#include <QPointer>
 #include <QResizeEvent>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -11,6 +12,8 @@
 #include <vtkActor.h>
 #include <vtkAxesActor.h>
 #include <vtkCamera.h>
+#include <vtkCallbackCommand.h>
+#include <vtkCommand.h>
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkFloatArray.h>
 #include <vtkInteractorStyleTrackballCamera.h>
@@ -106,8 +109,27 @@ vtkSmartPointer<vtkStructuredGrid> createStructuredGrid(const cv::Mat &grayImage
 
 struct VtkHeightMapWidget::Impl
 {
+    struct VtkWindowSession
+    {
+        vtkSmartPointer<vtkStructuredGrid> structuredGrid;
+        vtkSmartPointer<vtkDataSetSurfaceFilter> surfaceFilter;
+        vtkSmartPointer<vtkPolyDataNormals> normals;
+        vtkSmartPointer<vtkLookupTable> lookupTable;
+        vtkSmartPointer<vtkPolyDataMapper> mapper;
+        vtkSmartPointer<vtkActor> heightActor;
+        vtkSmartPointer<vtkAxesActor> axesActor;
+        vtkSmartPointer<vtkRenderer> renderer;
+        vtkSmartPointer<vtkRenderWindow> renderWindow;
+        vtkSmartPointer<vtkRenderWindowInteractor> interactor;
+        vtkSmartPointer<vtkInteractorStyleTrackballCamera> style;
+        vtkSmartPointer<vtkCallbackCommand> closeCallback;
+        QPointer<QTimer> eventTimer;
+        bool cleanupQueued = false;
+    };
+
     QLabel *previewLabel = nullptr;
     cv::Mat grayImage;
+    std::unique_ptr<VtkWindowSession> vtkSession;
 };
 
 VtkHeightMapWidget::VtkHeightMapWidget(QWidget *parent)
@@ -128,7 +150,11 @@ VtkHeightMapWidget::VtkHeightMapWidget(QWidget *parent)
     setMinimumSize(320, 200);
 }
 
-VtkHeightMapWidget::~VtkHeightMapWidget() = default;
+VtkHeightMapWidget::~VtkHeightMapWidget()
+{
+    // 控件销毁前主动关闭独立 VTK 窗口，避免残留原生窗口和定时器。
+    cleanupVtkWindow();
+}
 
 void VtkHeightMapWidget::setHeightMap(const cv::Mat &grayImage)
 {
@@ -176,93 +202,163 @@ void VtkHeightMapWidget::openVtkWindow()
         return;
     }
 
-    // 创建完整的 VTK 渲染管线并弹出一个独立的交互式 3D 窗口。
-    auto structuredGrid = createStructuredGrid(m_impl->grayImage);
+    // 如果已有旧窗口仍在存活，先完整清理，避免重复窗口与资源泄漏。
+    cleanupVtkWindow();
 
-    vtkNew<vtkDataSetSurfaceFilter> surfaceFilter;
-    surfaceFilter->SetInputData(structuredGrid);
+    // 创建独立窗口会话对象，将 VTK 管线与 Qt 定时器都绑定到控件生命周期内。
+    m_impl->vtkSession = std::make_unique<Impl::VtkWindowSession>();
+    auto &session = *m_impl->vtkSession;
 
-    vtkNew<vtkPolyDataNormals> normals;
-    normals->SetInputConnection(surfaceFilter->GetOutputPort());
-    normals->SetFeatureAngle(60.0);
-    normals->SplittingOff();
-    normals->ConsistencyOn();
-    normals->Update();
+    // 创建完整的 VTK 渲染管线，并将关键对象保存在会话中，确保窗口关闭前一直存活。
+    session.structuredGrid = createStructuredGrid(m_impl->grayImage);
 
-    vtkNew<vtkLookupTable> lookupTable;
-    lookupTable->SetNumberOfTableValues(256);
-    lookupTable->SetHueRange(0.67, 0.0);      // 蓝→红 渐变
-    lookupTable->SetSaturationRange(0.85, 0.95);
-    lookupTable->SetValueRange(0.30, 1.00);
-    lookupTable->Build();
+    session.surfaceFilter = vtkSmartPointer<vtkDataSetSurfaceFilter>::New();
+    session.surfaceFilter->SetInputData(session.structuredGrid);
 
-    vtkNew<vtkPolyDataMapper> mapper;
-    mapper->SetInputConnection(normals->GetOutputPort());
-    mapper->SetLookupTable(lookupTable);
-    mapper->SetScalarRange(0.0, 255.0);
-    mapper->ScalarVisibilityOn();
+    session.normals = vtkSmartPointer<vtkPolyDataNormals>::New();
+    session.normals->SetInputConnection(session.surfaceFilter->GetOutputPort());
+    session.normals->SetFeatureAngle(60.0);
+    session.normals->SplittingOff();
+    session.normals->ConsistencyOn();
+    session.normals->Update();
 
-    vtkNew<vtkActor> heightActor;
-    heightActor->SetMapper(mapper);
-    heightActor->GetProperty()->SetInterpolationToPhong();
-    heightActor->GetProperty()->SetAmbient(0.15);
-    heightActor->GetProperty()->SetDiffuse(0.85);
+    session.lookupTable = vtkSmartPointer<vtkLookupTable>::New();
+    session.lookupTable->SetNumberOfTableValues(256);
+    session.lookupTable->SetHueRange(0.67, 0.0);      // 蓝→红 渐变
+    session.lookupTable->SetSaturationRange(0.85, 0.95);
+    session.lookupTable->SetValueRange(0.30, 1.00);
+    session.lookupTable->Build();
+
+    session.mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    session.mapper->SetInputConnection(session.normals->GetOutputPort());
+    session.mapper->SetLookupTable(session.lookupTable);
+    session.mapper->SetScalarRange(0.0, 255.0);
+    session.mapper->ScalarVisibilityOn();
+
+    session.heightActor = vtkSmartPointer<vtkActor>::New();
+    session.heightActor->SetMapper(session.mapper);
+    session.heightActor->GetProperty()->SetInterpolationToPhong();
+    session.heightActor->GetProperty()->SetAmbient(0.15);
+    session.heightActor->GetProperty()->SetDiffuse(0.85);
 
     // 添加坐标轴。
     double bounds[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-    heightActor->GetBounds(bounds);
+    session.heightActor->GetBounds(bounds);
 
-    vtkNew<vtkAxesActor> axesActor;
-    axesActor->SetPosition(bounds[0], bounds[2], 0.0);
-    axesActor->SetTotalLength(
+    session.axesActor = vtkSmartPointer<vtkAxesActor>::New();
+    session.axesActor->SetPosition(bounds[0], bounds[2], 0.0);
+    session.axesActor->SetTotalLength(
         std::max(12.0, (bounds[1] - bounds[0]) * 0.18),
         std::max(12.0, (bounds[3] - bounds[2]) * 0.18),
         std::max(12.0, std::max(bounds[5], 30.0) * 0.35));
-    axesActor->SetShaftTypeToCylinder();
+    session.axesActor->SetShaftTypeToCylinder();
 
-    vtkNew<vtkRenderer> renderer;
-    renderer->AddActor(heightActor);
-    renderer->AddActor(axesActor);
-    renderer->SetBackground(0.12, 0.16, 0.20);
-    renderer->ResetCamera();
+    session.renderer = vtkSmartPointer<vtkRenderer>::New();
+    session.renderer->AddActor(session.heightActor);
+    session.renderer->AddActor(session.axesActor);
+    session.renderer->SetBackground(0.12, 0.16, 0.20);
+    session.renderer->ResetCamera();
 
     // 设置初始相机角度，提供良好的 3D 透视效果。
-    vtkCamera *camera = renderer->GetActiveCamera();
+    vtkCamera *camera = session.renderer->GetActiveCamera();
     if (camera) {
         camera->Azimuth(-35.0);
         camera->Elevation(45.0);
         camera->Dolly(1.15);
     }
-    renderer->ResetCameraClippingRange();
+    session.renderer->ResetCameraClippingRange();
 
-    // 创建独立的 VTK 渲染窗口（使用真实显示，非离屏）。
-    vtkNew<vtkRenderWindow> renderWindow;
-    renderWindow->SetWindowName("VTK 3D Height Map");
-    renderWindow->SetSize(1024, 768);
-    renderWindow->AddRenderer(renderer);
+    // 创建独立的 VTK 渲染窗口（使用真实显示，非离屏），并持久保存到会话中。
+    session.renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+    session.renderWindow->SetWindowName("VTK 3D Height Map");
+    session.renderWindow->SetSize(1024, 768);
+    session.renderWindow->AddRenderer(session.renderer);
 
     // 创建交互器，支持鼠标旋转、缩放、平移。
-    vtkNew<vtkRenderWindowInteractor> interactor;
-    interactor->SetRenderWindow(renderWindow);
+    session.interactor = vtkSmartPointer<vtkRenderWindowInteractor>::New();
+    session.interactor->SetRenderWindow(session.renderWindow);
 
     // 使用 Trackball 相机交互风格，符合主流 3D 软件操作习惯。
-    vtkNew<vtkInteractorStyleTrackballCamera> style;
-    interactor->SetInteractorStyle(style);
+    session.style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
+    session.interactor->SetInteractorStyle(session.style);
 
-    // 启动渲染。使用非阻塞方式，避免冻结 Qt 主窗口。
-    renderWindow->Render();
-    interactor->Initialize();
-
-    // 用定时器驱动 VTK 事件循环，不阻塞 Qt。
-    vtkRenderWindowInteractor *interactorPtr = interactor.Get();
-    auto *timer = new QTimer();
-    QObject::connect(timer, &QTimer::timeout, [interactorPtr, timer]() {
-        if (!interactorPtr->GetEnabled()) {
-            timer->stop();
-            timer->deleteLater();
+    // 监听窗口关闭与退出事件，在 Qt 事件循环中延迟清理，避免在 VTK 回调栈内直接释放对象。
+    session.closeCallback = vtkSmartPointer<vtkCallbackCommand>::New();
+    session.closeCallback->SetClientData(this);
+    session.closeCallback->SetCallback([](vtkObject *, unsigned long, void *clientData, void *) {
+        auto *self = static_cast<VtkHeightMapWidget *>(clientData);
+        if (self == nullptr || self->m_impl->vtkSession == nullptr || self->m_impl->vtkSession->cleanupQueued) {
             return;
         }
-        interactorPtr->ProcessEvents();
+
+        self->m_impl->vtkSession->cleanupQueued = true;
+
+        // 使用 Qt 异步清理，确保 VTK 当前回调返回后再释放底层窗口对象。
+        QTimer::singleShot(0, self, [self]() {
+            self->cleanupVtkWindow();
+        });
     });
-    timer->start(30); // ~33fps 刷新 VTK 事件
+    session.interactor->AddObserver(vtkCommand::ExitEvent, session.closeCallback);
+
+    // 启动渲染。使用非阻塞方式，避免冻结 Qt 主窗口。
+    session.renderWindow->Render();
+    session.interactor->Initialize();
+
+    // 用 Qt 定时器驱动 VTK 事件循环，不阻塞 Qt 主线程。
+    session.eventTimer = new QTimer(this);
+    session.eventTimer->setInterval(16);
+    QObject::connect(session.eventTimer, &QTimer::timeout, this, [this]() {
+        // 会话可能已被关闭回调清理，这里先做空指针保护。
+        if (m_impl->vtkSession == nullptr || m_impl->vtkSession->interactor == nullptr) {
+            return;
+        }
+
+        // 当交互器或底层窗口失效时，停止定时器并回收会话。
+        if (!m_impl->vtkSession->interactor->GetEnabled()
+            || m_impl->vtkSession->interactor->GetDone()
+            || m_impl->vtkSession->renderWindow == nullptr) {
+            cleanupVtkWindow();
+            return;
+        }
+
+        m_impl->vtkSession->interactor->ProcessEvents();
+    });
+    session.eventTimer->start();
+}
+
+void VtkHeightMapWidget::cleanupVtkWindow()
+{
+    // 如果当前没有独立 VTK 窗口会话，直接返回。
+    if (m_impl->vtkSession == nullptr) {
+        return;
+    }
+
+    auto session = std::move(m_impl->vtkSession);
+
+    // 先停掉 Qt 定时器，防止后续再次访问已释放的 VTK 对象。
+    if (session->eventTimer != nullptr) {
+        session->eventTimer->stop();
+        session->eventTimer->deleteLater();
+        session->eventTimer = nullptr;
+    }
+
+    // 解除关闭回调，避免在析构阶段重复触发清理逻辑。
+    if (session->renderWindow != nullptr && session->closeCallback != nullptr) {
+        session->renderWindow->RemoveObserver(session->closeCallback);
+    }
+    if (session->interactor != nullptr && session->closeCallback != nullptr) {
+        session->interactor->RemoveObserver(session->closeCallback);
+    }
+
+    // 主动解除交互器与渲染窗口绑定，并终止交互循环。
+    if (session->interactor != nullptr) {
+        session->interactor->Disable();
+        session->interactor->TerminateApp();
+        session->interactor->SetRenderWindow(nullptr);
+    }
+
+    // 关闭原生 VTK 窗口，确保用户关闭后能完整释放底层显示资源。
+    if (session->renderWindow != nullptr) {
+        session->renderWindow->Finalize();
+    }
 }
