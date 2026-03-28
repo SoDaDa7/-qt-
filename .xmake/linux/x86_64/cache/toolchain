@@ -1,4 +1,38 @@
 {
+    cuda_arch_x86_64_plat_linux = {
+        plat = "linux",
+        __checked = true,
+        arch = "x86_64",
+        __global = true
+    },
+    fpc_arch_x86_64_plat_linux = {
+        plat = "linux",
+        __checked = true,
+        arch = "x86_64",
+        __global = true
+    },
+    ["tool_target_qt-opencv-vtk-demo_linux_x86_64_cxx"] = {
+        toolname = "gxx",
+        program = "/usr/bin/g++",
+        toolchain_info = {
+            name = "gcc",
+            plat = "linux",
+            cachekey = "gcc_arch_x86_64_plat_linux",
+            arch = "x86_64"
+        }
+    },
+    dotnet_arch_x86_64_plat_linux = {
+        plat = "linux",
+        __checked = false,
+        arch = "x86_64",
+        __global = true
+    },
+    fasm_arch_x86_64_plat_linux = {
+        plat = "linux",
+        __checked = true,
+        arch = "x86_64",
+        __global = true
+    },
     zig_arch_x86_64_plat_linux = {
         plat = "linux",
         __checked = false,
@@ -11,25 +45,22 @@
         arch = "x86_64",
         __global = true
     },
+    clang_arch_x86_64_plat_linux = {
+        plat = "linux",
+        arch = "x86_64",
+        __global = true
+    },
+    ["tool_target_qt-opencv-vtk-demo_linux_x86_64_ld"] = {
+        toolname = "gxx",
+        program = "/usr/bin/g++",
+        toolchain_info = {
+            name = "gcc",
+            plat = "linux",
+            cachekey = "gcc_arch_x86_64_plat_linux",
+            arch = "x86_64"
+        }
+    },
     nasm_arch_x86_64_plat_linux = {
-        plat = "linux",
-        __checked = true,
-        arch = "x86_64",
-        __global = true
-    },
-    cuda_arch_x86_64_plat_linux = {
-        plat = "linux",
-        __checked = true,
-        arch = "x86_64",
-        __global = true
-    },
-    swift_arch_x86_64_plat_linux = {
-        plat = "linux",
-        __checked = true,
-        arch = "x86_64",
-        __global = true
-    },
-    fpc_arch_x86_64_plat_linux = {
         plat = "linux",
         __checked = true,
         arch = "x86_64",
@@ -38,20 +69,15 @@
     gcc_arch_x86_64_plat_linux = {
         plat = "linux",
         __checked = {
-            program = "/usr/bin/gcc",
-            name = "gcc"
+            name = "gcc",
+            program = "/usr/bin/gcc"
         },
         arch = "x86_64",
         __global = true
     },
-    fasm_arch_x86_64_plat_linux = {
+    envs_arch_x86_64_plat_linux = {
         plat = "linux",
         __checked = true,
-        arch = "x86_64",
-        __global = true
-    },
-    clang_arch_x86_64_plat_linux = {
-        plat = "linux",
         arch = "x86_64",
         __global = true
     },
@@ -61,19 +87,9 @@
         arch = "x86_64",
         __global = true
     },
-    ["tool_target_qt-opencv-vtk-demo_linux_x86_64_cxx"] = {
-        toolchain_info = {
-            arch = "x86_64",
-            name = "gcc",
-            cachekey = "gcc_arch_x86_64_plat_linux",
-            plat = "linux"
-        },
-        toolname = "gxx",
-        program = "/usr/bin/g++"
-    },
-    dotnet_arch_x86_64_plat_linux = {
+    swift_arch_x86_64_plat_linux = {
         plat = "linux",
-        __checked = false,
+        __checked = true,
         arch = "x86_64",
         __global = true
     },
@@ -88,22 +104,6 @@
         __checked = true,
         arch = "x86_64",
         __global = true
-    },
-    envs_arch_x86_64_plat_linux = {
-        plat = "linux",
-        __checked = true,
-        arch = "x86_64",
-        __global = true
-    },
-    ["tool_target_qt-opencv-vtk-demo_linux_x86_64_ld"] = {
-        toolchain_info = {
-            arch = "x86_64",
-            name = "gcc",
-            cachekey = "gcc_arch_x86_64_plat_linux",
-            plat = "linux"
-        },
-        toolname = "gxx",
-        program = "/usr/bin/g++"
     },
     yasm_arch_x86_64_plat_linux = {
         plat = "linux",

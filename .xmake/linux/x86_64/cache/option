@@ -1,40 +1,40 @@
 {
-    vtk_include = {
-        description = "VTK include directory",
-        default = "/usr/include/vtk-9.1",
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
-        __sourceinfo_default = {
-            ["/usr/include/vtk-9.1"] = {
-                file = "./xmake.lua",
-                line = 32
-            }
-        },
-        showmenu = true,
-        __sourceinfo_description = {
-            ["VTK include directory"] = {
-                file = "./xmake.lua",
-                line = 34
-            }
-        },
-        __sourceinfo_showmenu = { }
-    },
     vtk_lib = {
-        description = "VTK library directory",
-        default = "/usr/lib/x86_64-linux-gnu",
+        __sourceinfo_showmenu = { },
         __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
-        __sourceinfo_default = {
-            ["/usr/lib/x86_64-linux-gnu"] = {
-                file = "./xmake.lua",
-                line = 38
-            }
-        },
-        showmenu = true,
+        description = "VTK library directory",
         __sourceinfo_description = {
             ["VTK library directory"] = {
                 file = "./xmake.lua",
-                line = 40
+                line = 41
             }
         },
-        __sourceinfo_showmenu = { }
+        showmenu = true,
+        __sourceinfo_default = {
+            ["/usr/lib/x86_64-linux-gnu"] = {
+                file = "./xmake.lua",
+                line = 39
+            }
+        },
+        default = "/usr/lib/x86_64-linux-gnu"
+    },
+    vtk_include = {
+        __sourceinfo_showmenu = { },
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
+        description = "VTK include directory",
+        __sourceinfo_description = {
+            ["VTK include directory"] = {
+                file = "./xmake.lua",
+                line = 35
+            }
+        },
+        showmenu = true,
+        __sourceinfo_default = {
+            ["/usr/include/vtk-9.1"] = {
+                file = "./xmake.lua",
+                line = 33
+            }
+        },
+        default = "/usr/include/vtk-9.1"
     }
 }

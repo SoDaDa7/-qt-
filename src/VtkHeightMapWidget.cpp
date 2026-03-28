@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <X11/Xlib.h>
+
 #include <opencv2/imgproc.hpp>
 
 #include <vtkActor.h>
@@ -36,6 +38,8 @@ VTK_MODULE_INIT(vtkInteractionStyle)
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 #include <vtkStructuredGrid.h>
+#include <vtkXOpenGLRenderWindow.h>
+#include <vtkXRenderWindowInteractor.h>
 
 namespace
 {
@@ -106,6 +110,50 @@ vtkSmartPointer<vtkStructuredGrid> createStructuredGrid(const cv::Mat &grayImage
     structuredGrid->SetPoints(points);
     structuredGrid->GetPointData()->SetScalars(scalars);
     return structuredGrid;
+}
+
+// 输出 VTK 渲染窗口的实际类型和 X11 原生窗口状态，便于定位窗口创建阶段的问题。
+void logRenderWindowState(vtkRenderWindow *renderWindow, const char *stage)
+{
+    if (renderWindow == nullptr) {
+        qDebug() << stage << "renderWindow is null";
+        return;
+    }
+
+    qDebug() << stage
+             << "renderWindow class =" << renderWindow->GetClassName()
+             << ", genericWindowId =" << renderWindow->GetGenericWindowId()
+             << ", offscreen =" << renderWindow->GetOffScreenRendering();
+
+    auto *xRenderWindow = vtkXOpenGLRenderWindow::SafeDownCast(renderWindow);
+    if (xRenderWindow == nullptr) {
+        qDebug() << stage << "renderWindow is not vtkXOpenGLRenderWindow";
+        return;
+    }
+
+    Display *display = xRenderWindow->GetDisplayId();
+    const Window windowId = xRenderWindow->GetWindowId();
+    qDebug() << stage
+             << "x11 display =" << static_cast<void *>(display)
+             << ", x11 window =" << static_cast<qulonglong>(windowId);
+
+    if (display == nullptr || windowId == 0) {
+        qDebug() << stage << "x11 window not realized yet";
+        return;
+    }
+
+    XSync(display, False);
+
+    XWindowAttributes attributes;
+    if (XGetWindowAttributes(display, windowId, &attributes) == 0) {
+        qDebug() << stage << "XGetWindowAttributes failed";
+        return;
+    }
+
+    qDebug() << stage
+             << "x11 mapped =" << (attributes.map_state == IsViewable)
+             << ", map_state =" << attributes.map_state
+             << ", size =" << attributes.width << "x" << attributes.height;
 }
 } // namespace
 
@@ -274,17 +322,21 @@ void VtkHeightMapWidget::openVtkWindow()
         }
         session.renderer->ResetCameraClippingRange();
 
-        // 创建独立的 VTK 渲染窗口（使用真实显示，非离屏），并持久保存到会话中。
-        session.renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
+        // 显式使用 X11/OpenGL 渲染窗口，避免落到无平台实现的 vtkRenderWindow 空壳对象。
+        session.renderWindow = vtkSmartPointer<vtkXOpenGLRenderWindow>::New();
         session.renderWindow->SetWindowName("VTK 3D Height Map - 可用鼠标旋转/缩放");
         session.renderWindow->SetSize(1024, 768);
+        session.renderWindow->SetOffScreenRendering(0);
         session.renderWindow->SetShowWindow(true);
         session.renderWindow->SetPosition(120, 120);
         session.renderWindow->AddRenderer(session.renderer);
 
-        // 创建交互器，支持鼠标旋转、缩放、平移。
-        session.interactor = vtkSmartPointer<vtkRenderWindowInteractor>::New();
+        qDebug() << "VTK render window instance created:" << session.renderWindow->GetClassName();
+
+        // 显式使用 X11 交互器，确保事件处理与原生窗口实现一致。
+        session.interactor = vtkSmartPointer<vtkXRenderWindowInteractor>::New();
         session.interactor->SetRenderWindow(session.renderWindow);
+        qDebug() << "VTK interactor instance created:" << session.interactor->GetClassName();
 
         // 使用 Trackball 相机交互风格，符合主流 3D 软件操作习惯。
         session.style = vtkSmartPointer<vtkInteractorStyleTrackballCamera>::New();
@@ -310,22 +362,20 @@ void VtkHeightMapWidget::openVtkWindow()
         });
         session.interactor->AddObserver(vtkCommand::ExitEvent, session.closeCallback);
 
-        // 先 Render 再 Initialize，确保底层原生窗口已经创建。
+        // 先显式初始化原生窗口，再 Render，确保 X11 窗口被真正创建并映射。
+        auto *xRenderWindow = vtkXOpenGLRenderWindow::SafeDownCast(session.renderWindow.GetPointer());
+        logRenderWindowState(session.renderWindow, "Before Initialize");
+        if (xRenderWindow != nullptr) {
+            xRenderWindow->Initialize();
+        }
+        logRenderWindowState(session.renderWindow, "After Initialize");
         session.renderWindow->Render();
         qDebug() << "VTK render window rendered once before interactor initialization";
-
-        const void *windowId = session.renderWindow->GetGenericWindowId();
-        if (windowId != nullptr) {
-            const QString windowInfo = QString::number(reinterpret_cast<quintptr>(windowId));
-            session.renderWindow->SetWindowInfo(windowInfo.toUtf8().constData());
-            qDebug() << "VTK window info set to existing window id:" << windowInfo;
-        } else {
-            session.renderWindow->SetWindowInfo("0");
-            qDebug() << "VTK generic window id is null, SetWindowInfo fallback applied";
-        }
+        logRenderWindowState(session.renderWindow, "After First Render");
 
         session.renderWindow->WindowRemap();
         session.renderWindow->Render();
+        logRenderWindowState(session.renderWindow, "After WindowRemap Render");
         session.interactor->Initialize();
         qDebug() << "VTK interactor initialized";
 

@@ -16,6 +16,7 @@ local vtk_libs = {
     path.join(vtk_lib_dir, "libvtkCommonTransforms-9.1.so"),
     path.join(vtk_lib_dir, "libvtkRenderingCore-9.1.so"),
     path.join(vtk_lib_dir, "libvtkRenderingOpenGL2-9.1.so"),
+    path.join(vtk_lib_dir, "libvtkRenderingUI-9.1.so"),
     path.join(vtk_lib_dir, "libvtkRenderingFreeType-9.1.so"),
     path.join(vtk_lib_dir, "libvtkRenderingAnnotation-9.1.so"),
     path.join(vtk_lib_dir, "libvtkRenderingLOD-9.1.so"),
@@ -60,3 +61,4 @@ target("qt-opencv-vtk-demo")
     add_linkdirs(vtk_lib_dir)
     add_rpathdirs(vtk_lib_dir)
     add_ldflags(table.unpack(vtk_libs))
+    add_syslinks("X11")
