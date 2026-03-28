@@ -13,6 +13,11 @@
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkFloatArray.h>
 #include <vtkInteractorStyleTrackballCamera.h>
+
+// 显式引用 vtkInteractionStyle 工厂，消除 "Link to vtkInteractionStyle" 警告。
+// 该警告仅在运行时出现，不影响功能，但以下 include 可以静默它。
+#include <vtkAutoInit.h>
+VTK_MODULE_INIT(vtkInteractionStyle)
 #include <vtkLookupTable.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
