@@ -32,7 +32,9 @@ VTK_MODULE_INIT(vtkInteractionStyle)
 #include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
-#include <vtkPolyDataMapper.h>
+#include <vtkOpenGLPolyDataMapper.h>
+
+// 兝include <vtkPolyDataMapper.h> // 回退兼容
 #include <vtkPolyDataNormals.h>
 #include <vtkProperty.h>
 #include <vtkOpenGLRenderWindow.h>
@@ -287,7 +289,7 @@ struct VtkHeightMapWidget::Impl
         vtkSmartPointer<vtkDataSetSurfaceFilter> surfaceFilter;
         vtkSmartPointer<vtkPolyDataNormals> normals;
         vtkSmartPointer<vtkLookupTable> lookupTable;
-        vtkSmartPointer<vtkPolyDataMapper> mapper;
+        vtkSmartPointer<vtkOpenGLPolyDataMapper> mapper;
         vtkSmartPointer<vtkActor> heightActor;
         vtkSmartPointer<vtkAxesActor> axesActor;
         vtkSmartPointer<vtkRenderer> renderer;
@@ -405,7 +407,7 @@ void VtkHeightMapWidget::openVtkWindow()
         session.lookupTable->SetValueRange(0.30, 1.00);
         session.lookupTable->Build();
 
-        session.mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+        session.mapper = vtkSmartPointer<vtkOpenGLPolyDataMapper>::New();
         session.mapper->SetInputConnection(session.normals->GetOutputPort());
         session.mapper->SetLookupTable(session.lookupTable);
         session.mapper->SetScalarRange(0.0, 255.0);
