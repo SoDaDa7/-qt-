@@ -14,7 +14,7 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 
 private:
-    // 初始化第二阶段的图像处理演示界面。
+    // 初始化图像处理演示界面。
     void setupUi();
 
     // 处理图片加载、灰度转换与边缘检测流程。
@@ -28,6 +28,7 @@ private:
 
     QLabel *m_statusLabel = nullptr;
     QPushButton *m_loadButton = nullptr;
+    QPushButton *m_vtkButton = nullptr;
     QLabel *m_originalImageLabel = nullptr;
     QLabel *m_edgeImageLabel = nullptr;
     VtkHeightMapWidget *m_vtkHeightMapWidget = nullptr;

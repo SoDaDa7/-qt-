@@ -1,6 +1,5 @@
 #include "VtkHeightMapWidget.h"
 
-#include <QImage>
 #include <QLabel>
 #include <QPixmap>
 #include <QResizeEvent>
@@ -13,7 +12,7 @@
 #include <vtkCamera.h>
 #include <vtkDataSetSurfaceFilter.h>
 #include <vtkFloatArray.h>
-#include <vtkImageData.h>
+#include <vtkInteractorStyleTrackballCamera.h>
 #include <vtkLookupTable.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
@@ -22,16 +21,13 @@
 #include <vtkPolyDataNormals.h>
 #include <vtkProperty.h>
 #include <vtkRenderWindow.h>
+#include <vtkRenderWindowInteractor.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 #include <vtkStructuredGrid.h>
-#include <vtkUnsignedCharArray.h>
-#include <vtkRendererSource.h>
 
 namespace
 {
-constexpr int kPreviewMinWidth = 320;
-constexpr int kPreviewMinHeight = 240;
 constexpr int kMaxSampleSize = 256;
 constexpr double kHeightScale = 0.35;
 
@@ -100,104 +96,81 @@ vtkSmartPointer<vtkStructuredGrid> createStructuredGrid(const cv::Mat &grayImage
     structuredGrid->GetPointData()->SetScalars(scalars);
     return structuredGrid;
 }
-
-// 将 VTK 的 RGBA 图像复制为 Qt 图像，并做一次垂直翻转以匹配 Qt 坐标系。
-QImage vtkImageToQImage(vtkImageData *vtkImage)
-{
-    if (vtkImage == nullptr) {
-        return {};
-    }
-
-    int dimensions[3] = {0, 0, 0};
-    vtkImage->GetDimensions(dimensions);
-    if (dimensions[0] <= 0 || dimensions[1] <= 0) {
-        return {};
-    }
-
-    auto *pixelData = vtkUnsignedCharArray::SafeDownCast(vtkImage->GetPointData()->GetScalars());
-    if (pixelData == nullptr) {
-        return {};
-    }
-
-    const int components = pixelData->GetNumberOfComponents();
-
-    // vtkRendererSource 默认输出 RGB (3通道)，vtkWindowToImageFilter 输出 RGBA (4通道)。
-    if (components == 3) {
-        QImage image(
-            pixelData->GetPointer(0),
-            dimensions[0],
-            dimensions[1],
-            static_cast<qsizetype>(dimensions[0]) * 3,
-            QImage::Format_RGB888);
-        return image.copy().mirrored(false, true);
-    }
-
-    if (components >= 4) {
-        QImage image(
-            pixelData->GetPointer(0),
-            dimensions[0],
-            dimensions[1],
-            QImage::Format_RGBA8888);
-        return image.copy().mirrored(false, true);
-    }
-
-    // 不支持的像素格式。
-    return {};
-}
-}
+} // namespace
 
 struct VtkHeightMapWidget::Impl
 {
     QLabel *previewLabel = nullptr;
     cv::Mat grayImage;
-    vtkSmartPointer<vtkRenderer> renderer;
-    vtkSmartPointer<vtkRenderWindow> renderWindow;
-    vtkSmartPointer<vtkActor> heightActor;
-    vtkSmartPointer<vtkAxesActor> axesActor;
-    vtkSmartPointer<vtkRendererSource> rendererSource;
 };
 
 VtkHeightMapWidget::VtkHeightMapWidget(QWidget *parent)
     : QWidget(parent)
     , m_impl(std::make_unique<Impl>())
 {
-    // 当前系统缺少 QVTKRenderWindowInteractor 头文件，因此这里先用 Qt 标签承载 VTK 离屏渲染结果。
+    // 当前系统缺少 QVTKRenderWindowInteractor 头文件且离屏渲染截图会段错误，
+    // 因此使用 QLabel 占位提示，点击按钮后弹出一个独立的 VTK 渲染窗口进行 3D 交互。
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    m_impl->previewLabel = new QLabel(QStringLiteral("VTK Qt 集成头文件缺失，当前使用离屏渲染预览"), this);
+    m_impl->previewLabel = new QLabel(QStringLiteral("VTK 3D 高度图（加载图片后点击\"打开3D视图\"按钮查看）"), this);
     m_impl->previewLabel->setAlignment(Qt::AlignCenter);
-    m_impl->previewLabel->setMinimumSize(kPreviewMinWidth, kPreviewMinHeight);
-    m_impl->previewLabel->setStyleSheet(QStringLiteral("border: 1px solid #999999; background: #111111; color: #dddddd;"));
+    m_impl->previewLabel->setMinimumSize(320, 200);
+    m_impl->previewLabel->setStyleSheet(QStringLiteral("border: 1px solid #999999; background: #1a1a2e; color: #cccccc;"));
     layout->addWidget(m_impl->previewLabel);
 
-    // 初始化 VTK 渲染器与窗口，后续 setHeightMap 会向场景内注入真实高度图 Actor。
-    m_impl->renderer = vtkSmartPointer<vtkRenderer>::New();
-    m_impl->renderer->SetBackground(0.12, 0.16, 0.20);
-
-    m_impl->renderWindow = vtkSmartPointer<vtkRenderWindow>::New();
-    m_impl->renderWindow->SetOffScreenRendering(1);
-    m_impl->renderWindow->AddRenderer(m_impl->renderer);
-
-    // 使用 vtkRendererSource 替代 vtkWindowToImageFilter，后者在离屏渲染下会段错误。
-    m_impl->rendererSource = vtkSmartPointer<vtkRendererSource>::New();
-    m_impl->rendererSource->SetInput(m_impl->renderer);
-    m_impl->rendererSource->WholeWindowOff();
-
-    setMinimumSize(kPreviewMinWidth, kPreviewMinHeight);
+    setMinimumSize(320, 200);
 }
 
 VtkHeightMapWidget::~VtkHeightMapWidget() = default;
 
 void VtkHeightMapWidget::setHeightMap(const cv::Mat &grayImage)
 {
-    // 输入为空时直接回退到初始状态。
+    // 保存标准化后的灰度图数据，用于后续弹出独立 VTK 窗口时使用。
     m_impl->grayImage = normalizeGrayImage(grayImage);
     if (m_impl->grayImage.empty()) {
         resetScene();
         return;
     }
 
+    // 在占位标签上显示灰度图缩略图，提供视觉反馈。
+    cv::Mat display;
+    m_impl->grayImage.copyTo(display);
+    QImage qimg(display.data, display.cols, display.rows,
+                static_cast<qsizetype>(display.step),
+                QImage::Format_Grayscale8);
+    QImage copy = qimg.copy();
+    m_impl->previewLabel->setText(QString());
+    m_impl->previewLabel->setPixmap(
+        QPixmap::fromImage(copy).scaled(m_impl->previewLabel->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+}
+
+void VtkHeightMapWidget::resetScene()
+{
+    // 清空数据并恢复默认提示。
+    m_impl->grayImage.release();
+    m_impl->previewLabel->setPixmap(QPixmap());
+    m_impl->previewLabel->setText(QStringLiteral("VTK 3D 高度图（加载图片后点击\"打开3D视图\"按钮查看）"));
+}
+
+void VtkHeightMapWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+
+    // 窗口大小变化时重新缩放占位图。
+    if (!m_impl->grayImage.empty()) {
+        setHeightMap(m_impl->grayImage);
+    }
+}
+
+void VtkHeightMapWidget::openVtkWindow()
+{
+    // 如果没有加载图片，跳过。
+    if (m_impl->grayImage.empty()) {
+        return;
+    }
+
+    // 创建完整的 VTK 渲染管线并弹出一个独立的交互式 3D 窗口。
     auto structuredGrid = createStructuredGrid(m_impl->grayImage);
 
     vtkNew<vtkDataSetSurfaceFilter> surfaceFilter;
@@ -212,7 +185,7 @@ void VtkHeightMapWidget::setHeightMap(const cv::Mat &grayImage)
 
     vtkNew<vtkLookupTable> lookupTable;
     lookupTable->SetNumberOfTableValues(256);
-    lookupTable->SetHueRange(0.67, 0.0);
+    lookupTable->SetHueRange(0.67, 0.0);      // 蓝→红 渐变
     lookupTable->SetSaturationRange(0.85, 0.95);
     lookupTable->SetValueRange(0.30, 1.00);
     lookupTable->Build();
@@ -223,78 +196,54 @@ void VtkHeightMapWidget::setHeightMap(const cv::Mat &grayImage)
     mapper->SetScalarRange(0.0, 255.0);
     mapper->ScalarVisibilityOn();
 
-    m_impl->renderer->RemoveAllViewProps();
+    vtkNew<vtkActor> heightActor;
+    heightActor->SetMapper(mapper);
+    heightActor->GetProperty()->SetInterpolationToPhong();
+    heightActor->GetProperty()->SetAmbient(0.15);
+    heightActor->GetProperty()->SetDiffuse(0.85);
 
-    m_impl->heightActor = vtkSmartPointer<vtkActor>::New();
-    m_impl->heightActor->SetMapper(mapper);
-    m_impl->heightActor->GetProperty()->SetInterpolationToPhong();
-    m_impl->heightActor->GetProperty()->SetAmbient(0.15);
-    m_impl->heightActor->GetProperty()->SetDiffuse(0.85);
-    m_impl->renderer->AddActor(m_impl->heightActor);
-
-    // 在高度图左下角添加坐标轴辅助观察空间方向。
+    // 添加坐标轴。
     double bounds[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-    m_impl->heightActor->GetBounds(bounds);
+    heightActor->GetBounds(bounds);
 
-    m_impl->axesActor = vtkSmartPointer<vtkAxesActor>::New();
-    m_impl->axesActor->SetPosition(bounds[0], bounds[2], 0.0);
-    m_impl->axesActor->SetTotalLength(
+    vtkNew<vtkAxesActor> axesActor;
+    axesActor->SetPosition(bounds[0], bounds[2], 0.0);
+    axesActor->SetTotalLength(
         std::max(12.0, (bounds[1] - bounds[0]) * 0.18),
         std::max(12.0, (bounds[3] - bounds[2]) * 0.18),
         std::max(12.0, std::max(bounds[5], 30.0) * 0.35));
-    m_impl->axesActor->SetShaftTypeToCylinder();
-    m_impl->renderer->AddActor(m_impl->axesActor);
+    axesActor->SetShaftTypeToCylinder();
 
-    m_impl->renderer->ResetCamera();
-    vtkCamera *camera = m_impl->renderer->GetActiveCamera();
-    if (camera != nullptr) {
+    vtkNew<vtkRenderer> renderer;
+    renderer->AddActor(heightActor);
+    renderer->AddActor(axesActor);
+    renderer->SetBackground(0.12, 0.16, 0.20);
+    renderer->ResetCamera();
+
+    // 设置初始相机角度，提供良好的 3D 透视效果。
+    vtkCamera *camera = renderer->GetActiveCamera();
+    if (camera) {
         camera->Azimuth(-35.0);
         camera->Elevation(45.0);
         camera->Dolly(1.15);
     }
-    m_impl->renderer->ResetCameraClippingRange();
+    renderer->ResetCameraClippingRange();
 
-    // 使用 vtkRendererSource 从渲染器直接获取图像，避免 vtkWindowToImageFilter 在离屏模式下的段错误。
-    m_impl->rendererSource = vtkSmartPointer<vtkRendererSource>::New();
-    m_impl->rendererSource->SetInput(m_impl->renderer);
-    m_impl->rendererSource->WholeWindowOff();
-    m_impl->rendererSource->DepthValuesOff();
+    // 创建独立的 VTK 渲染窗口（使用真实显示，非离屏）。
+    vtkNew<vtkRenderWindow> renderWindow;
+    renderWindow->SetWindowName("VTK 3D Height Map");
+    renderWindow->SetSize(1024, 768);
+    renderWindow->AddRenderer(renderer);
 
-    // 将 VTK 场景输出为当前控件尺寸对应的 Qt 图像。
-    const QSize targetSize = m_impl->previewLabel->size().expandedTo(QSize(kPreviewMinWidth, kPreviewMinHeight));
-    m_impl->renderWindow->SetSize(targetSize.width(), targetSize.height());
-    m_impl->renderWindow->Render();
-    m_impl->rendererSource->Modified();
-    m_impl->rendererSource->Update();
+    // 创建交互器，支持鼠标旋转、缩放、平移。
+    vtkNew<vtkRenderWindowInteractor> interactor;
+    interactor->SetRenderWindow(renderWindow);
 
-    const QImage sceneImage = vtkImageToQImage(m_impl->rendererSource->GetOutput());
-    if (sceneImage.isNull()) {
-        m_impl->previewLabel->setText(QStringLiteral("VTK 场景渲染失败"));
-        m_impl->previewLabel->setPixmap(QPixmap());
-        return;
-    }
+    // 使用 Trackball 相机交互风格，符合主流 3D 软件操作习惯。
+    vtkNew<vtkInteractorStyleTrackballCamera> style;
+    interactor->SetInteractorStyle(style);
 
-    m_impl->previewLabel->setText(QString());
-    m_impl->previewLabel->setPixmap(QPixmap::fromImage(sceneImage));
-}
-
-void VtkHeightMapWidget::resetScene()
-{
-    // 清空所有 VTK 视图对象并恢复默认提示。
-    m_impl->grayImage.release();
-    m_impl->renderer->RemoveAllViewProps();
-    m_impl->heightActor = nullptr;
-    m_impl->axesActor = nullptr;
-    m_impl->previewLabel->setPixmap(QPixmap());
-    m_impl->previewLabel->setText(QStringLiteral("VTK 3D 高度图区域"));
-}
-
-void VtkHeightMapWidget::resizeEvent(QResizeEvent *event)
-{
-    QWidget::resizeEvent(event);
-
-    // 仅在已有高度图数据时按新尺寸重新输出 VTK 画面。
-    if (!m_impl->grayImage.empty()) {
-        setHeightMap(m_impl->grayImage);
-    }
+    // 启动渲染和事件循环（会阻塞直到用户关闭窗口）。
+    renderWindow->Render();
+    interactor->Start();
 }
