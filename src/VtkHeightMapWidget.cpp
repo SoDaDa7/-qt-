@@ -30,6 +30,7 @@ VTK_MODULE_INIT(vtkInteractionStyle)
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
+#include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkPolyDataNormals.h>
 #include <vtkProperty.h>
@@ -154,6 +155,81 @@ void logRenderWindowState(vtkRenderWindow *renderWindow, const char *stage)
              << "x11 mapped =" << (attributes.map_state == IsViewable)
              << ", map_state =" << attributes.map_state
              << ", size =" << attributes.width << "x" << attributes.height;
+}
+
+// 输出 mapper 当前连接到的多边形数据状态，确认渲染前确实存在可绘制几何和标量范围。
+void logMapperState(vtkPolyDataMapper *mapper, const char *stage)
+{
+    if (mapper == nullptr) {
+        qDebug() << stage << "mapper is null";
+        return;
+    }
+
+    mapper->Update();
+
+    vtkPolyData *polyData = mapper->GetInput();
+    if (polyData == nullptr) {
+        qDebug() << stage << "mapper input polydata is null";
+        return;
+    }
+
+    double bounds[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    polyData->GetBounds(bounds);
+
+    qDebug() << stage
+             << "mapper input points =" << polyData->GetNumberOfPoints()
+             << ", cells =" << polyData->GetNumberOfCells()
+             << ", bounds ="
+             << bounds[0] << bounds[1]
+             << bounds[2] << bounds[3]
+             << bounds[4] << bounds[5];
+
+    vtkDataArray *scalars = polyData->GetPointData() != nullptr ? polyData->GetPointData()->GetScalars() : nullptr;
+    if (scalars == nullptr) {
+        qDebug() << stage << "mapper input scalars are null";
+        return;
+    }
+
+    double scalarRange[2] = {0.0, 0.0};
+    scalars->GetRange(scalarRange);
+    qDebug() << stage
+             << "mapper scalar name =" << scalars->GetName()
+             << ", tuples =" << scalars->GetNumberOfTuples()
+             << ", scalar range =" << scalarRange[0] << scalarRange[1];
+}
+
+// 输出 actor 包围盒与相机状态，确认场景没有因为相机或数据范围异常而看向空区域。
+void logActorAndCameraState(vtkActor *actor, vtkRenderer *renderer, const char *stage)
+{
+    if (actor == nullptr) {
+        qDebug() << stage << "actor is null";
+        return;
+    }
+
+    double bounds[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    actor->GetBounds(bounds);
+    qDebug() << stage
+             << "actor bounds ="
+             << bounds[0] << bounds[1]
+             << bounds[2] << bounds[3]
+             << bounds[4] << bounds[5];
+
+    if (renderer == nullptr || renderer->GetActiveCamera() == nullptr) {
+        qDebug() << stage << "renderer or camera is null";
+        return;
+    }
+
+    double position[3] = {0.0, 0.0, 0.0};
+    double focalPoint[3] = {0.0, 0.0, 0.0};
+    double clippingRange[2] = {0.0, 0.0};
+    renderer->GetActiveCamera()->GetPosition(position);
+    renderer->GetActiveCamera()->GetFocalPoint(focalPoint);
+    renderer->GetActiveCamera()->GetClippingRange(clippingRange);
+
+    qDebug() << stage
+             << "camera position =" << position[0] << position[1] << position[2]
+             << ", focal point =" << focalPoint[0] << focalPoint[1] << focalPoint[2]
+             << ", clipping range =" << clippingRange[0] << clippingRange[1];
 }
 } // namespace
 
@@ -295,9 +371,15 @@ void VtkHeightMapWidget::openVtkWindow()
         session.heightActor->GetProperty()->SetAmbient(0.15);
         session.heightActor->GetProperty()->SetDiffuse(0.85);
 
+        // 在创建窗口前先强制更新一次管线，并输出 mapper 输入数据状态，确认存在可绘制网格。
+        session.surfaceFilter->Update();
+        session.normals->Update();
+        logMapperState(session.mapper, "Before Render");
+
         // 添加坐标轴。
         double bounds[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
         session.heightActor->GetBounds(bounds);
+        logActorAndCameraState(session.heightActor, nullptr, "Before Renderer Setup");
 
         session.axesActor = vtkSmartPointer<vtkAxesActor>::New();
         session.axesActor->SetPosition(bounds[0], bounds[2], 0.0);
@@ -310,6 +392,7 @@ void VtkHeightMapWidget::openVtkWindow()
         session.renderer = vtkSmartPointer<vtkRenderer>::New();
         session.renderer->AddActor(session.heightActor);
         session.renderer->AddActor(session.axesActor);
+        session.renderer->AutomaticLightCreationOn();
         session.renderer->SetBackground(0.12, 0.16, 0.20);
         session.renderer->ResetCamera();
 
@@ -321,6 +404,7 @@ void VtkHeightMapWidget::openVtkWindow()
             camera->Dolly(1.15);
         }
         session.renderer->ResetCameraClippingRange();
+        logActorAndCameraState(session.heightActor, session.renderer, "After Camera Setup");
 
         // 显式使用 X11/OpenGL 渲染窗口，避免落到无平台实现的 vtkRenderWindow 空壳对象。
         session.renderWindow = vtkSmartPointer<vtkXOpenGLRenderWindow>::New();
@@ -369,15 +453,11 @@ void VtkHeightMapWidget::openVtkWindow()
             xRenderWindow->Initialize();
         }
         logRenderWindowState(session.renderWindow, "After Initialize");
-        session.renderWindow->Render();
-        qDebug() << "VTK render window rendered once before interactor initialization";
-        logRenderWindowState(session.renderWindow, "After First Render");
-
-        session.renderWindow->WindowRemap();
-        session.renderWindow->Render();
-        logRenderWindowState(session.renderWindow, "After WindowRemap Render");
         session.interactor->Initialize();
         qDebug() << "VTK interactor initialized";
+        session.renderWindow->Render();
+        qDebug() << "VTK render window rendered once after interactor initialization";
+        logRenderWindowState(session.renderWindow, "After Initial Render");
 
         // 用 Qt 定时器驱动 VTK 事件循环，不阻塞 Qt 主线程。
         session.eventTimer = new QTimer(this);
@@ -397,7 +477,9 @@ void VtkHeightMapWidget::openVtkWindow()
                 return;
             }
 
+            // 先处理交互事件，再显式触发一次渲染，避免窗口只处理输入但没有刷新内容。
             m_impl->vtkSession->interactor->ProcessEvents();
+            m_impl->vtkSession->renderWindow->Render();
         });
         session.eventTimer->start();
         qDebug() << "VTK event timer started";
