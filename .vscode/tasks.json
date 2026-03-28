@@ -1,28 +1,42 @@
 {
+    "version": "2.0.0",
     "tasks": [
         {
-            "type": "cppbuild",
-            "label": "C/C++: g++-13 生成活动文件",
-            "command": "/usr/bin/g++-13",
-            "args": [
-                "-fdiagnostics-color=always",
-                "-g",
-                "${file}",
-                "-o",
-                "${fileDirname}/${fileBasenameNoExtension}"
-            ],
+            "label": "xmake: 清理并构建",
+            "type": "shell",
+            "command": "xmake f -c && xmake",
             "options": {
-                "cwd": "${fileDirname}"
+                "cwd": "${workspaceFolder}"
             },
-            "problemMatcher": [
-                "$gcc"
-            ],
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
-            "detail": "调试器生成的任务。"
+            "problemMatcher": []
+        },
+        {
+            "label": "xmake: 构建（增量）",
+            "type": "shell",
+            "command": "xmake",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "xmake: 运行",
+            "type": "shell",
+            "command": "xmake run qt-opencv-vtk-demo",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "dependsOn": "xmake: 构建（增量）",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "problemMatcher": []
         }
-    ],
-    "version": "2.0.0"
+    ]
 }

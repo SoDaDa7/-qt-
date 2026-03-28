@@ -234,7 +234,7 @@ void logActorAndCameraState(vtkActor *actor, vtkRenderer *renderer, const char *
              << ", clipping range =" << clippingRange[0] << clippingRange[1];
 }
 
-// 在每次渲染前后记录 OpenGL 上下文状态与错误码，用于确认 Qt/VTK 之间的 current context 是否正确切换。
+// 在不干扰 VTK 渲染流程的前提下记录 OpenGL 上下文状态与错误码。
 void logOpenGLState(vtkRenderWindow *renderWindow, const char *stage)
 {
     if (renderWindow == nullptr) {
@@ -248,24 +248,20 @@ void logOpenGLState(vtkRenderWindow *renderWindow, const char *stage)
         return;
     }
 
-    const bool isCurrentBeforeMakeCurrent = openGLWindow->IsCurrent();
-    qDebug() << stage << "IsCurrent before MakeCurrent =" << isCurrentBeforeMakeCurrent;
+    // 这里只观察当前上下文是否已就绪，不主动切换 current context，避免影响 Render() 内部流程。
+    const bool isCurrent = openGLWindow->IsCurrent();
+    qDebug() << stage << "IsCurrent =" << isCurrent;
 
-    // 先清掉历史 GL 错误，避免把上一帧或第三方上下文遗留的错误误判成当前渲染问题。
+    // 渲染前先清掉历史 GL 错误，避免把上一帧遗留状态误判成当前问题。
     while (glGetError() != GL_NO_ERROR) {
     }
 
-    openGLWindow->MakeCurrent();
-
-    const bool isCurrentAfterMakeCurrent = openGLWindow->IsCurrent();
-    qDebug() << stage << "IsCurrent after MakeCurrent =" << isCurrentAfterMakeCurrent;
-
-    const GLenum makeCurrentError = glGetError();
-    qDebug() << stage << "glGetError after MakeCurrent = 0x" << Qt::hex << static_cast<quint32>(makeCurrentError) << Qt::dec;
+    const GLenum stateError = glGetError();
+    qDebug() << stage << "glGetError after clear = 0x" << Qt::hex << static_cast<quint32>(stateError) << Qt::dec;
 }
 
-// 在 Render 结束后再次检查错误，并按需显式提交缓冲区，尽量规避上下文切换后首帧未显示的问题。
-void finishRenderWithDiagnostics(vtkRenderWindow *renderWindow, const char *stage)
+// 在 Render 结束后只检查错误码，不再额外调用 Frame()，避免对 on-screen 窗口重复 swap buffers。
+void logPostRenderDiagnostics(vtkRenderWindow *renderWindow, const char *stage)
 {
     if (renderWindow == nullptr) {
         qDebug() << stage << "renderWindow is null";
@@ -280,12 +276,6 @@ void finishRenderWithDiagnostics(vtkRenderWindow *renderWindow, const char *stag
 
     const GLenum renderError = glGetError();
     qDebug() << stage << "glGetError after Render = 0x" << Qt::hex << static_cast<quint32>(renderError) << Qt::dec;
-
-    // 显式执行一帧提交，确保底层窗口在需要时完成交换或 flush。
-    openGLWindow->Frame();
-
-    const GLenum frameError = glGetError();
-    qDebug() << stage << "glGetError after Frame = 0x" << Qt::hex << static_cast<quint32>(frameError) << Qt::dec;
 }
 } // namespace
 
@@ -449,7 +439,8 @@ void VtkHeightMapWidget::openVtkWindow()
         session.renderer->AddActor(session.heightActor);
         session.renderer->AddActor(session.axesActor);
         session.renderer->AutomaticLightCreationOn();
-        session.renderer->SetBackground(0.12, 0.16, 0.20);
+        // 临时调亮背景色，便于区分“真的黑屏”与“场景背景过暗”两种情况。
+        session.renderer->SetBackground(0.4, 0.5, 0.6);
         session.renderer->ResetCamera();
 
         // 设置初始相机角度，提供良好的 3D 透视效果。
@@ -513,7 +504,7 @@ void VtkHeightMapWidget::openVtkWindow()
         qDebug() << "VTK interactor initialized";
         logOpenGLState(session.renderWindow, "Before Initial Render");
         session.renderWindow->Render();
-        finishRenderWithDiagnostics(session.renderWindow, "After Initial Render");
+        logPostRenderDiagnostics(session.renderWindow, "After Initial Render");
         qDebug() << "VTK render window rendered once after interactor initialization";
         logRenderWindowState(session.renderWindow, "After Initial Render");
 
@@ -535,11 +526,11 @@ void VtkHeightMapWidget::openVtkWindow()
                 return;
             }
 
-            // 先处理交互事件，再显式触发一次渲染，避免窗口只处理输入但没有刷新内容。
+            // 先处理交互事件，再触发一次渲染，让 VTK 自己完成 current context 与 buffer swap 管理。
             m_impl->vtkSession->interactor->ProcessEvents();
             logOpenGLState(m_impl->vtkSession->renderWindow, "Before Timer Render");
             m_impl->vtkSession->renderWindow->Render();
-            finishRenderWithDiagnostics(m_impl->vtkSession->renderWindow, "After Timer Render");
+            logPostRenderDiagnostics(m_impl->vtkSession->renderWindow, "After Timer Render");
         });
         session.eventTimer->start();
         qDebug() << "VTK event timer started";

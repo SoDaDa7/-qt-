@@ -1,40 +1,40 @@
 {
-    vtk_lib = {
-        __sourceinfo_default = {
-            ["/usr/lib/x86_64-linux-gnu"] = {
-                line = 39,
-                file = "./xmake.lua"
-            }
-        },
-        __sourceinfo_showmenu = { },
-        __sourceinfo_description = {
-            ["VTK library directory"] = {
-                line = 41,
-                file = "./xmake.lua"
-            }
-        },
-        default = "/usr/lib/x86_64-linux-gnu",
-        description = "VTK library directory",
-        showmenu = true,
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo"
-    },
     vtk_include = {
-        __sourceinfo_default = {
-            ["/usr/include/vtk-9.1"] = {
-                line = 33,
-                file = "./xmake.lua"
-            }
-        },
-        __sourceinfo_showmenu = { },
         __sourceinfo_description = {
             ["VTK include directory"] = {
                 line = 35,
                 file = "./xmake.lua"
             }
         },
-        default = "/usr/include/vtk-9.1",
         description = "VTK include directory",
         showmenu = true,
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo"
+        default = "/usr/include/vtk-9.1",
+        __sourceinfo_showmenu = { },
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
+        __sourceinfo_default = {
+            ["/usr/include/vtk-9.1"] = {
+                line = 33,
+                file = "./xmake.lua"
+            }
+        }
+    },
+    vtk_lib = {
+        __sourceinfo_description = {
+            ["VTK library directory"] = {
+                line = 41,
+                file = "./xmake.lua"
+            }
+        },
+        description = "VTK library directory",
+        showmenu = true,
+        default = "/usr/lib/x86_64-linux-gnu",
+        __sourceinfo_showmenu = { },
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
+        __sourceinfo_default = {
+            ["/usr/lib/x86_64-linux-gnu"] = {
+                line = 39,
+                file = "./xmake.lua"
+            }
+        }
     }
 }
