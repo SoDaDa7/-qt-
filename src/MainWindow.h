@@ -1,39 +1,73 @@
 #pragma once
 
+#include "AnalysisTypes.h"
 #include "ImageProcessor.h"
-#include "VtkHeightMapWidget.h"
 
-#include <QLabel>
 #include <QMainWindow>
-#include <QPushButton>
+
+namespace cv
+{
+class Mat;
+}
+
+class QCheckBox;
+class QDoubleSpinBox;
+class QLabel;
+class QPushButton;
+class QSignalBlocker;
+class QTableWidget;
+class InteractiveImageView;
+class VtkHeightMapWidget;
+struct ImageViewState;
 
 class MainWindow : public QMainWindow
 {
 public:
-    // 构造主窗口并初始化界面。
     explicit MainWindow(QWidget *parent = nullptr);
 
 private:
-    // 初始化图像处理演示界面。
     void setupUi();
-
-    // 处理图片加载、灰度转换与边缘检测流程。
     void loadImage();
-
-    // 按当前标签尺寸刷新图片显示。
-    void updateImageDisplay();
-
-    // 在窗口尺寸变化时同步缩放图片。
-    void resizeEvent(QResizeEvent *event) override;
+    void recomputeAnalysis(bool resetViewState = false);
+    void applyProcessResult();
+    void updateMeasurementTable();
+    void updateStatus();
+    void updateDebugPanel();
+    void exportResults();
+    void syncOtherView(InteractiveImageView *sourceView, const ImageViewState &state);
+    void handlePointSelected(const QPoint &point);
+    void handleRoiChanged(const QRect &roiRect);
+    void setSelectedContourId(int contourId);
+    void applyParameterDefaults();
+    void setMeasurementTableSelection(int contourId);
 
     QLabel *m_statusLabel = nullptr;
     QPushButton *m_loadButton = nullptr;
-    QPushButton *m_vtkButton = nullptr;
-    QLabel *m_originalImageLabel = nullptr;
-    QLabel *m_edgeImageLabel = nullptr;
+    QPushButton *m_exportButton = nullptr;
+    QPushButton *m_clearRoiButton = nullptr;
+    QPushButton *m_resetViewButton = nullptr;
+    QPushButton *m_resetParametersButton = nullptr;
+    QDoubleSpinBox *m_cannyLowSpin = nullptr;
+    QDoubleSpinBox *m_cannyHighSpin = nullptr;
+    QDoubleSpinBox *m_minContourAreaSpin = nullptr;
+    QDoubleSpinBox *m_heightScaleSpin = nullptr;
+    QCheckBox *m_roiEnabledCheck = nullptr;
+    QCheckBox *m_pseudoColorCheck = nullptr;
+    QCheckBox *m_axesCheck = nullptr;
+    QLabel *m_imageSizeValueLabel = nullptr;
+    QLabel *m_pointValueLabel = nullptr;
+    QLabel *m_pointHeightValueLabel = nullptr;
+    QLabel *m_roiValueLabel = nullptr;
+    QLabel *m_selectedContourValueLabel = nullptr;
+    InteractiveImageView *m_originalView = nullptr;
+    InteractiveImageView *m_analysisView = nullptr;
+    QTableWidget *m_measurementTable = nullptr;
     VtkHeightMapWidget *m_vtkHeightMapWidget = nullptr;
 
-    QImage m_originalImage;
-    QImage m_edgeImage;
+    QString m_currentFilePath;
+    cv::Mat m_sourceImage;
+    AnalysisParameters m_parameters = AnalysisParameters::defaults();
+    ProcessResult m_currentResult;
+    bool m_syncingViewState = false;
     ImageProcessor m_imageProcessor;
 };

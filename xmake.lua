@@ -21,6 +21,7 @@ local vtk_libs = {
     path.join(vtk_lib_dir, "libvtkRenderingAnnotation-9.1.so"),
     path.join(vtk_lib_dir, "libvtkRenderingLOD-9.1.so"),
     path.join(vtk_lib_dir, "libvtkInteractionStyle-9.1.so"),
+    path.join(vtk_lib_dir, "libvtkInteractionWidgets-9.1.so"),
     path.join(vtk_lib_dir, "libvtkFiltersCore-9.1.so"),
     path.join(vtk_lib_dir, "libvtkFiltersGeneral-9.1.so"),
     path.join(vtk_lib_dir, "libvtkFiltersGeometry-9.1.so"),

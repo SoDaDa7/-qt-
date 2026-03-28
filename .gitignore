@@ -1,0 +1,7 @@
+.xmake/
+build/
+
+# Common editor noise
+.DS_Store
+*.swp
+*.swo
