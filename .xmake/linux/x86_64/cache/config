@@ -1,9 +1,9 @@
 {
-    options = {
-        clean = true
-    },
     mtimes = {
         ["xmake.lua"] = 1774663620
+    },
+    options = {
+        clean = true
     },
     recheck = false
 }

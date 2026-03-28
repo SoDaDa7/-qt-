@@ -52,6 +52,15 @@
         "xmake ",
         "xmake f -c",
         "xmake ",
-        "xmake run qt-opencv-vtk-demo"
+        "xmake run qt-opencv-vtk-demo",
+        "xmake f -c",
+        "xmake -r",
+        "xmake run qt-opencv-vtk-demo",
+        "xmake run qt-opencv-vtk-demo",
+        "xmake show -l",
+        "xmake f -c",
+        "xmake ",
+        "xmake f -c",
+        "xmake "
     }
 }
