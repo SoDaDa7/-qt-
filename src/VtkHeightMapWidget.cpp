@@ -3,6 +3,7 @@
 #include <QLabel>
 #include <QPixmap>
 #include <QResizeEvent>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <opencv2/imgproc.hpp>
@@ -248,7 +249,20 @@ void VtkHeightMapWidget::openVtkWindow()
     vtkNew<vtkInteractorStyleTrackballCamera> style;
     interactor->SetInteractorStyle(style);
 
-    // 启动渲染和事件循环（会阻塞直到用户关闭窗口）。
+    // 启动渲染。使用非阻塞方式，避免冻结 Qt 主窗口。
     renderWindow->Render();
-    interactor->Start();
+    interactor->Initialize();
+
+    // 用定时器驱动 VTK 事件循环，不阻塞 Qt。
+    vtkRenderWindowInteractor *interactorPtr = interactor.Get();
+    auto *timer = new QTimer();
+    QObject::connect(timer, &QTimer::timeout, [interactorPtr, timer]() {
+        if (!interactorPtr->GetEnabled()) {
+            timer->stop();
+            timer->deleteLater();
+            return;
+        }
+        interactorPtr->ProcessEvents();
+    });
+    timer->start(30); // ~33fps 刷新 VTK 事件
 }

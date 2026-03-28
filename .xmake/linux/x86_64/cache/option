@@ -1,40 +1,40 @@
 {
     vtk_lib = {
-        __sourceinfo_description = {
-            ["VTK library directory"] = {
-                file = "./xmake.lua",
-                line = 40
+        default = "/usr/lib/x86_64-linux-gnu",
+        description = "VTK library directory",
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
+        __sourceinfo_default = {
+            ["/usr/lib/x86_64-linux-gnu"] = {
+                line = 38,
+                file = "./xmake.lua"
             }
         },
         showmenu = true,
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
-        description = "VTK library directory",
-        __sourceinfo_default = {
-            ["/usr/lib/x86_64-linux-gnu"] = {
-                file = "./xmake.lua",
-                line = 38
+        __sourceinfo_description = {
+            ["VTK library directory"] = {
+                line = 40,
+                file = "./xmake.lua"
             }
         },
-        default = "/usr/lib/x86_64-linux-gnu",
         __sourceinfo_showmenu = { }
     },
     vtk_include = {
-        __sourceinfo_description = {
-            ["VTK include directory"] = {
-                file = "./xmake.lua",
-                line = 34
+        default = "/usr/include/vtk-9.1",
+        description = "VTK include directory",
+        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
+        __sourceinfo_default = {
+            ["/usr/include/vtk-9.1"] = {
+                line = 32,
+                file = "./xmake.lua"
             }
         },
         showmenu = true,
-        __scriptdir = "/home/kevin/Projects/qt-opencv-vtk-demo",
-        description = "VTK include directory",
-        __sourceinfo_default = {
-            ["/usr/include/vtk-9.1"] = {
-                file = "./xmake.lua",
-                line = 32
+        __sourceinfo_description = {
+            ["VTK include directory"] = {
+                line = 34,
+                file = "./xmake.lua"
             }
         },
-        default = "/usr/include/vtk-9.1",
         __sourceinfo_showmenu = { }
     }
 }
